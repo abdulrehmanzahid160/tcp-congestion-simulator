@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="./assets/css/main.css">
-    <title>Document</title>
+    <title>TCP Congestion Control Simulator</title>
 </head>
 <body>
     <main>
@@ -22,9 +22,9 @@
 
                         <li class="simulation-item">
                             <h4>
-                                <label for="capacity">Network capacity (segments/round)</label>
+                                <label for="capacity">Network capacity (segments/round, 0 = no limit)</label>
                             </h4>
-                            <input class="theme-btn" type="number" id="capacity" name="capacity" value="32" min="1">
+                            <input class="theme-btn" type="number" id="capacity" name="capacity" value="32" min="0">
                        </li>
                        <li class="simulation-item">
                             <h4>
@@ -125,7 +125,7 @@
                 <ul class="graph-legend">
                     <li><span class="legend-box legend-box--slow"></span>Slow Start</li>
                     <li><span class="legend-box legend-box--avoid"></span>Congestion Avoidance</li>
-                    <li><span class="legend-dot"></span>Timeout</li>
+                    <li><span class="legend-dot"></span>Congestion event</li>
                 </ul>
 
                 

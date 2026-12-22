@@ -1,31 +1,47 @@
 // Member 4: JavaScript, SVG graph and frontend-backend integration
 
 const TOTAL_ROUNDS = 20;
-const INITIAL_SSTHRESH = 16;   // fixed in the backend for now
 
 // Shortcut to get an element by its id
 const $ = (id) => document.getElementById(id);
 
 let results = [];   // all rounds received from Flask
+let events = {};    // congestion events from Flask, by round number
+let settings = null;// settings used for the current run
 let shown = 0;      // how many rounds are on screen
 let timer = null;   // animation timer
 let runId = 0;      // changes on Reset, so old replies are ignored
 
-// ---------- 1. Talk to the backend ----------
+// ---------- 1. Read the form ----------
+function readWholeNumber(id, label, min, max) {
+    const value = Number($(id).value);
+    if ($(id).value.trim() === "" || !Number.isInteger(value) || value < min || value > max) {
+        throw new Error(`${label} must be a whole number from ${min} to ${max}.`);
+    }
+    return value;
+}
+
+function readSettings() {
+    return {
+        rounds: TOTAL_ROUNDS,
+        capacity: readWholeNumber("capacity", "Network capacity", 0, 1000),
+        initial_ssthresh: readWholeNumber("ssthresh", "Initial ssthresh", 1, 1000),
+        loss_round: readWholeNumber("loss-round", "Congestion round", 0, TOTAL_ROUNDS),
+        loss_type: $("loss-type").value
+    };
+}
+
+// ---------- 2. Talk to the backend ----------
 async function loadResults() {
     if (results.length) return true;          // already loaded
 
-    const lossRound = Number($("loss-round").value);
-    if (!Number.isInteger(lossRound) || lossRound < 0 || lossRound > TOTAL_ROUNDS) {
-        setStatus(`Congestion round must be a whole number from 0 to ${TOTAL_ROUNDS}.`, true);
+    let body;
+    try {
+        body = readSettings();
+    } catch (error) {
+        setStatus(error.message, true);
         return false;
     }
-
-    // The backend always needs a loss round. For "0 = off" we ask for one
-    // extra round, put the loss there, and then throw that round away.
-    const body = lossRound === 0
-        ? { rounds: TOTAL_ROUNDS + 1, loss_round: TOTAL_ROUNDS + 1 }
-        : { rounds: TOTAL_ROUNDS, loss_round: lossRound };
 
     const myRun = runId;
     try {
@@ -37,7 +53,10 @@ async function loadResults() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error);
         if (myRun !== runId) return false;    // Reset was pressed meanwhile
-        results = data.simulation.results.slice(0, TOTAL_ROUNDS);
+        settings = body;
+        results = data.simulation.results;
+        events = {};
+        data.simulation.events.forEach((e) => { events[e.round] = e; });
         return true;
     } catch (error) {
         setStatus(`Could not get data from the server: ${error.message}`, true);
@@ -45,7 +64,7 @@ async function loadResults() {
     }
 }
 
-// ---------- 2. Update the screen ----------
+// ---------- 3. Update the screen ----------
 function setStatus(message, isLoss = false) {
     $("status").textContent = message;
     $("status").classList.toggle("status-bar--loss", isLoss);
@@ -55,17 +74,15 @@ function render() {
     const visible = results.slice(0, shown);
     const last = visible[visible.length - 1];
 
-    // Simple model: cwnd segments are sent each round, 1 is lost on congestion
-    const sent = visible.reduce((sum, r) => sum + r.cwnd, 0);
-    const lost = visible.filter((r) => r.phase === "Packet Loss").length;
+    const sum = (key) => visible.reduce((total, r) => total + r[key], 0);
 
     $("stat-round").textContent = last ? last.round : 0;
     $("stat-cwnd").textContent = last ? last.cwnd : 1;
-    $("stat-ssthresh").textContent = last ? last.ssthresh : INITIAL_SSTHRESH;
-    $("stat-state").textContent = last ? last.phase : "Slow Start";
-    $("stat-sent").textContent = sent;
-    $("stat-delivered").textContent = sent - lost;
-    $("stat-lost").textContent = lost;
+    $("stat-ssthresh").textContent = last ? last.ssthresh : $("ssthresh").value;
+    $("stat-state").textContent = last ? (last.event || last.phase) : "Slow Start";
+    $("stat-sent").textContent = sum("sent");
+    $("stat-delivered").textContent = sum("delivered");
+    $("stat-lost").textContent = sum("lost");
 
     renderTable(visible);
     renderGraph(visible);
@@ -74,25 +91,28 @@ function render() {
 function renderTable(rows) {
     const styles = { "Slow Start": "state-slow", "Congestion Avoidance": "state-avoid" };
     $("results-body").innerHTML = rows.map((r) => {
-        const isLoss = r.phase === "Packet Loss";
-        return `<tr class="${isLoss ? "row-loss" : ""}">
+        const state = r.event ? `${r.phase} (${r.event})` : r.phase;
+        return `<tr class="${r.event ? "row-loss" : ""}">
             <td>${r.round}</td><td>${r.cwnd}</td><td>${r.ssthresh}</td>
-            <td class="${styles[r.phase] || ""}">${r.phase}</td>
-            <td>${isLoss ? 1 : 0}</td></tr>`;
+            <td class="${r.event ? "" : styles[r.phase] || ""}">${state}</td>
+            <td>${r.lost}</td></tr>`;
     }).join("");
     const box = document.querySelector(".table-wrapper");
     box.scrollTop = box.scrollHeight;         // keep the newest row visible
 }
 
-// ---------- 3. Draw the SVG graph ----------
+// ---------- 4. Draw the SVG graph ----------
 function renderGraph(rows) {
-    // Scale is based on the full run, so the axes do not jump while animating
-    const max = Math.max(INITIAL_SSTHRESH, ...results.map((r) => Math.max(r.cwnd, r.ssthresh)));
+    // Scale is based on the full run, so the axes do not jump while animating.
+    // A very large ssthresh (e.g. 1000) is not allowed to squash the cwnd line.
+    const maxCwnd = Math.max(1, ...results.map((r) => r.cwnd));
+    const maxSsthresh = Math.max(1, ...results.map((r) => r.ssthresh));
+    const max = Math.max(maxCwnd, Math.min(maxSsthresh, maxCwnd * 2), 8);
     const top = Math.ceil(max / 8) * 8;
 
     const step = 540 / (TOTAL_ROUNDS - 1);
     const x = (round) => 40 + (round - 1) * step;
-    const y = (value) => 240 - (value / top) * 220;
+    const y = (value) => 240 - (Math.min(value, top) / top) * 220;
 
     let svg = "";
 
@@ -116,32 +136,42 @@ function renderGraph(rows) {
     }
     svg += `<text class="axis-title" x="310" y="282">Round (RTT)</text>`;
 
-    // cwnd line, ssthresh line, points and loss marker
+    // Network capacity line, if it fits on the graph
+    if (settings && settings.capacity > 0 && settings.capacity <= top) {
+        const cy = y(settings.capacity);
+        svg += `<line x1="40" y1="${cy}" x2="580" y2="${cy}" stroke="#B91C1C"
+                 stroke-width="1.5" stroke-dasharray="2 4"/>
+                <text x="578" y="${cy - 5}" text-anchor="end" font-size="11"
+                 fill="#B91C1C">capacity ${settings.capacity}</text>`;
+    }
+
+    // cwnd line, ssthresh line, points and loss markers
     if (rows.length) {
         const cwnd = rows.map((r) => `${x(r.round)},${y(r.cwnd)}`).join(" ");
         const ssthresh = rows.map((r) => `${x(r.round)},${y(r.ssthresh)}`).join(" ");
         svg += `<polyline class="line-ssthresh" points="${ssthresh}"/>
                 <polyline class="line-cwnd" points="${cwnd}"/>`;
         rows.forEach((r) => {
-            const isLoss = r.phase === "Packet Loss";
-            svg += `<circle class="${isLoss ? "loss-dot" : ""}" fill="#0F766E"
-                     cx="${x(r.round)}" cy="${y(r.cwnd)}" r="${isLoss ? 7 : 3}">
-                     <title>Round ${r.round}: cwnd ${r.cwnd}, ssthresh ${r.ssthresh}</title></circle>`;
+            const label = r.event ? `, ${r.event}, ${r.lost} lost` : "";
+            svg += `<circle class="${r.event ? "loss-dot" : ""}" fill="#0F766E"
+                     cx="${x(r.round)}" cy="${y(r.cwnd)}" r="${r.event ? 7 : 3}">
+                     <title>Round ${r.round}: cwnd ${r.cwnd}, ssthresh ${r.ssthresh}${label}</title></circle>`;
         });
     }
 
     $("graph").querySelector("svg").innerHTML = svg;
 }
 
-// ---------- 4. Buttons ----------
+// ---------- 5. Buttons ----------
 function showNextRound() {
     if (shown >= results.length) return pause();
     const r = results[shown++];
     render();
-    const isLoss = r.phase === "Packet Loss";
-    setStatus(isLoss
-        ? `Round ${r.round}: Packet loss. cwnd reset to ${r.cwnd}, ssthresh is now ${r.ssthresh}.`
-        : `Round ${r.round}: ${r.phase}, cwnd = ${r.cwnd}.`, isLoss);
+    if (r.event) {
+        setStatus(`Round ${r.round}: ${r.lost} segment(s) lost. ${events[r.round].message}`, true);
+    } else {
+        setStatus(`Round ${r.round}: ${r.phase}, cwnd = ${r.cwnd}.`);
+    }
     if (shown >= results.length) pause();
 }
 
@@ -152,7 +182,7 @@ function pause() {
 
 async function start() {
     if (!(await loadResults()) || timer) return;
-    timer = setInterval(showNextRound, Math.max(0, Number($("delay").value)));
+    timer = setInterval(showNextRound, Math.max(0, Number($("delay").value) || 0));
 }
 
 async function step() {
@@ -165,13 +195,16 @@ async function runAll() {
     if (!(await loadResults())) return;
     shown = results.length;
     render();
-    setStatus(`Completed ${TOTAL_ROUNDS} rounds.`);
+    const lossCount = results.filter((r) => r.event).length;
+    setStatus(`Completed ${TOTAL_ROUNDS} rounds with ${lossCount} congestion event(s).`);
 }
 
 function reset() {
     pause();
     runId++;
     results = [];
+    events = {};
+    settings = null;
     shown = 0;
     render();
     setStatus("Ready. Press Start or Step.");
@@ -182,12 +215,10 @@ $("btn-step").addEventListener("click", step);
 $("btn-pause").addEventListener("click", pause);
 $("btn-reset").addEventListener("click", reset);
 $("btn-run20").addEventListener("click", runAll);
-$("loss-round").addEventListener("change", reset);
 
-// The backend does not support these settings yet, so lock them
-["capacity", "ssthresh", "loss-type"].forEach((id) => {
-    $(id).disabled = true;
-    $(id).title = "Not supported by the backend yet";
+// Changing a setting starts a fresh run
+["capacity", "ssthresh", "loss-round", "loss-type"].forEach((id) => {
+    $(id).addEventListener("change", reset);
 });
 
 reset();   // removes the sample data written in the HTML
