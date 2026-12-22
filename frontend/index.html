@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="./assets/css/main.css">
+    <title>Document</title>
+</head>
+<body>
+    <main>
+        <div class="heading">
+        <h1>TCP Congestion Control Simulator</h1>
+        <p>Educational simulation of Slow Start, Congestion Avoidance and Reno-style recovery</p>
+        </div>
+
+        <section class="simulation">
+            <div class="container">
+                <div class="simulation-inner">
+                    <h3>Simulation Settings</h3>
+
+                    <ul class="simulation-list">
+
+                        <li class="simulation-item">
+                            <h4>
+                                <label for="capacity">Network capacity (segments/round)</label>
+                            </h4>
+                            <input class="theme-btn" type="number" id="capacity" name="capacity" value="32" min="1">
+                       </li>
+                       <li class="simulation-item">
+                            <h4>
+                                <label for="ssthresh">Initial ssthresh</label>
+                            </h4>
+                            <input class="theme-btn" type="number" id="ssthresh" name="ssthresh" value="16" min="1">
+                        </li>
+                       <li class="simulation-item">
+                            <h4>
+                                <label for="loss-round">Congestion round (0 = off)</label>
+                            </h4>
+                            <input class="theme-btn" type="number" id="loss-round" name="loss-round" value="8" min="0">
+                       </li>
+                       <li class="simulation-item">
+                            <h4>
+                                <label for="loss-type">Congestion type</label>
+                            </h4>
+                            <select class="theme-btn" id="loss-type" name="loss-type">
+                            <option value="timeout">timeout</option>
+                            <option value="triple_duplicate_ack">triple_duplicate_ack</option>
+                            </select>
+                       </li>
+                       <li class="simulation-item">
+                            <h4>
+                                <label for="delay">Animation delay (ms)</label>
+                            </h4>
+                            <input class="theme-btn" type="number" id="delay" name="delay" value="700" min="0">
+                       </li>
+                    </ul>
+
+                    <ul class="simulation-property_list">
+                       <li>
+                        <button class="simulation-btn" type="button" id="btn-start">Start</button>
+                       </li>
+                       <li>
+                        <button class="simulation-btn" type="button" id="btn-step">Step</button>
+                       </li>
+                       <li>
+                        <button class="simulation-btn" type="button" id="btn-pause">Pause</button>
+                       </li>
+                       <li>
+                        <button class="simulation-btn" type="button" id="btn-reset">Reset</button>
+                       </li>
+                       <li>
+                        <button class="simulation-btn" type="button" id="btn-run20">Run 20 Rounds</button>
+                       </li>
+                    </ul>
+                    
+                </div>
+            </div>
+        </section>
+
+        <section class="record">
+            <div class="container">
+                <div class="record-inner">
+                   <ul class="record-list">
+                        <li class="record-btn">
+                            <span class="record-label">ROUND</span>
+                            <output id="stat-round">0</output>
+                        </li>
+                        <li class="record-btn">
+                            <span class="record-label">CWND</span>
+                            <output id="stat-cwnd">1</output>
+                        </li>
+                        <li class="record-btn">
+                            <span class="record-label">SSTHRESH</span>
+                            <output id="stat-ssthresh">16</output>
+                        </li>
+                        <li class="record-btn">
+                            <span class="record-label">TCP STATE</span>
+                            <output id="stat-state">Slow Start</output>
+                        </li>
+                        <li class="record-btn">
+                            <span class="record-label">TOTAL SENT</span>
+                            <output id="stat-sent">0</output>
+                        </li>
+                        <li class="record-btn">
+                            <span class="record-label">DELIVERED</span>
+                            <output id="stat-delivered">0</output>
+                        </li>
+                        <li class="record-btn">
+                            <span class="record-label">LOST</span>
+                            <output id="stat-lost">0</output>
+                        </li>
+                   </ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="results">
+    <div class="container">
+        <div class="results-inner">
+
+           
+            <div class="graph-card">
+                <h4>Congestion Window Graph</h4>
+
+                <ul class="graph-legend">
+                    <li><span class="legend-box legend-box--slow"></span>Slow Start</li>
+                    <li><span class="legend-box legend-box--avoid"></span>Congestion Avoidance</li>
+                    <li><span class="legend-dot"></span>Timeout</li>
+                </ul>
+
+                
+                <div class="graph-wrapper" id="graph">
+                    <svg viewBox="0 0 620 290" role="img"
+                         aria-label="Line chart of cwnd and ssthresh per round">
+
+                        
+                        <rect class="zone zone--slow"  x="40"    y="10" width="124.6" height="230"/>
+                        <rect class="zone zone--avoid" x="164.6" y="10" width="166.2" height="230"/>
+                        <rect class="zone zone--slow"  x="330.8" y="10" width="166.1" height="230"/>
+                        <rect class="zone zone--avoid" x="496.9" y="10" width="83.1"  height="230"/>
+
+                        
+                        <line class="axis" x1="40" y1="240" x2="580" y2="240"/>
+                        <line class="axis" x1="40" y1="10"  x2="40"  y2="240"/>
+
+                      
+                        <g class="axis-text axis-text--y">
+                            <text x="34" y="244">0</text>
+                            <text x="34" y="156">8</text>
+                            <text x="34" y="68">16</text>
+                        </g>
+                        <g class="axis-text axis-text--x">
+                            <text x="40"    y="258">1</text>
+                            <text x="164.6" y="258">4</text>
+                            <text x="330.8" y="258">8</text>
+                            <text x="496.9" y="258">12</text>
+                        </g>
+                        <text class="axis-title" x="310" y="282">Round (RTT)</text>
+
+                       
+                        <path class="line-ssthresh" d="M40 64 H330.8 V135.5 H580"/>
+
+                      
+                        <polyline class="line-cwnd"
+                            points="40,218 81.5,196 123,152 164.6,64 206,53 247.7,42 289,31 330.8,229 372.3,218 413.8,196 455.4,152 496.9,135.5 538.5,124.5 580,113.5"/>
+
+                        <circle class="loss-dot" cx="330.8" cy="229" r="7"/>
+                        <text class="loss-text" x="338" y="212">Timeout, cwnd = 1</text>
+
+                        <text class="ss-text" x="588" y="68"  text-anchor="end">ssthresh 16</text>
+                        <text class="ss-text" x="588" y="150" text-anchor="end">ssthresh 9.5</text>
+                    </svg>
+                </div>
+
+                <ul class="graph-key">
+                    <li><span class="key-line key-line--cwnd"></span>cwnd</li>
+                    <li><span class="key-line key-line--ssthresh"></span>ssthresh</li>
+                </ul>
+            </div>
+
+            
+            <div class="table-card">
+                <h4>Round-by-Round Results</h4>
+
+                <div class="table-wrapper">
+                    <table class="results-table">
+                        <thead>
+                            <tr>
+                                <th>Round</th>
+                                <th>cwnd</th>
+                                <th>ssthresh</th>
+                                <th>TCP State</th>
+                                <th>Lost</th>
+                            </tr>
+                        </thead>
+                        
+                        <tbody id="results-body">
+                            <tr><td>5</td><td>17</td><td>16</td><td class="state-avoid">Congestion Avoidance</td><td>0</td></tr>
+                            <tr><td>6</td><td>18</td><td>16</td><td class="state-avoid">Congestion Avoidance</td><td>0</td></tr>
+                            <tr><td>7</td><td>19</td><td>16</td><td class="state-avoid">Congestion Avoidance</td><td>0</td></tr>
+                            <tr class="row-loss"><td>8</td><td>1</td><td>9.5</td><td>Slow Start (timeout)</td><td>1</td></tr>
+                            <tr><td>9</td><td>2</td><td>9.5</td><td class="state-slow">Slow Start</td><td>0</td></tr>
+                            <tr><td>10</td><td>4</td><td>9.5</td><td class="state-slow">Slow Start</td><td>0</td></tr>
+                            <tr><td>11</td><td>8</td><td>9.5</td><td class="state-slow">Slow Start</td><td>0</td></tr>
+                            <tr><td>12</td><td>9.5</td><td>9.5</td><td class="state-slow">Slow Start</td><td>0</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+        </section>
+
+         <section class="status">
+            <div class="container">
+                <div class="status-inner">
+
+            <div class="status-bar" id="status" role="status" aria-live="polite">
+                <strong>Round 8:</strong> Timeout: cwnd reset to 1; Slow Start restarts
+            </div>
+
+            <p class="status-note">
+                Note: simplified teaching model, not a real TCP connection or full TCP implementation.
+            </p>
+
+            </div>
+            </div>
+        </section>
+    </main>
+
+
+    <script src="./assets/js/main.js"></script>
+    
+</body>
+</html>
